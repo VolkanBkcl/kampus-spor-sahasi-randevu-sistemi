@@ -18,12 +18,22 @@ from .services import now_local
 
 log = logging.getLogger("uvicorn.error")
 
+# Kaynak: Fırat Üniversitesi SKS Daire Başkanlığı web sitesindeki tesis listesi.
+# Çalışma saatleri ve kapasiteler tahminidir; kurulumdan önce SKS ile teyit edin.
+TIP = "Tıp Fakültesi Spor Kompleksi"
+KSS = "Kapalı Spor Salonu Önü Spor Kompleksi"
 FIELDS = [
-    ("Merkez Halı Saha 1", "halisaha", 14, time(8), time(23)),
-    ("Merkez Halı Saha 2", "halisaha", 14, time(8), time(23)),
-    ("Çim Futbol Sahası", "futbol", 22, time(9), time(21)),
-    ("Kapalı Spor Salonu Basketbol", "basketbol", 10, time(8), time(22)),
-    ("Kapalı Spor Salonu Voleybol", "voleybol", 12, time(8), time(22)),
+    *[(f"Açık Basketbol Sahası {i}", "basketbol", 10, time(8), time(22)) for i in range(1, 7)],
+    *[(f"Tenis Kortu {i}", "tenis", 4, time(8), time(22)) for i in range(1, 3)],
+    *[(f"Toprak Futbol Sahası {i}", "futbol", 22, time(8), time(22)) for i in range(1, 4)],
+    (f"{TIP} - Voleybol", "voleybol", 12, time(8), time(22)),
+    (f"{TIP} - Basketbol", "basketbol", 10, time(8), time(22)),
+    (f"{TIP} - Futbol", "futbol", 22, time(8), time(22)),
+    (f"{TIP} - Tenis Kortu", "tenis", 4, time(8), time(22)),
+    ("Plaj Voleybolu Sahası", "plaj_voleybolu", 4, time(8), time(22)),
+    (f"{KSS} - Voleybol", "voleybol", 12, time(8), time(22)),
+    (f"{KSS} - Basketbol", "basketbol", 10, time(8), time(22)),
+    (f"{KSS} - Tenis Kortu", "tenis", 4, time(8), time(22)),
 ]
 
 DEMO_STUDENTS = [
@@ -79,7 +89,13 @@ def _seed_demo(db, fields: list[Field], admin: User) -> None:
 
     today = now_local().date()
     d1, d2, d3 = (today + timedelta(days=i) for i in (1, 2, 3))
-    halisaha1, halisaha2, cim, basket, _ = fields[:5]
+    by_name = {f.name: f for f in fields}
+    basket1 = by_name["Açık Basketbol Sahası 1"]
+    tenis1 = by_name["Tenis Kortu 1"]
+    futbol1 = by_name["Toprak Futbol Sahası 1"]
+    futbol2 = by_name["Toprak Futbol Sahası 2"]
+    tip_voleybol = by_name[f"{TIP} - Voleybol"]
+    plaj = by_name["Plaj Voleybolu Sahası"]
     ahmet, zeynep, mehmet = students
 
     def r(u, f, d, h, st, note=None, admin_note=None):
@@ -87,16 +103,16 @@ def _seed_demo(db, fields: list[Field], admin: User) -> None:
                            end_time=time(h + 1), status=st, note=note, admin_note=admin_note)
 
     db.add_all([
-        r(ahmet, halisaha1, d1, 18, "approved", "Bölüm maçı - Bilgisayar Müh."),
-        r(zeynep, halisaha1, d1, 19, "pending", "Kız futbol takımı antrenmanı"),
-        r(mehmet, halisaha2, d1, 20, "pending"),
-        r(ahmet, basket, d2, 17, "pending", "3x3 turnuva hazırlığı"),
-        r(zeynep, halisaha2, d2, 21, "approved"),
-        r(mehmet, halisaha1, d1, 21, "rejected", admin_note="Aynı saatte fakülte etkinliği var."),
-        BlockedSlot(field_id=cim.id, date=d1, start_time=time(9), end_time=time(13),
-                    reason="Çim bakımı", created_by=admin.id),
-        BlockedSlot(field_id=halisaha2.id, date=d3, start_time=time(14), end_time=time(18),
-                    reason="Üniversiteler arası turnuva", created_by=admin.id),
+        r(ahmet, basket1, d1, 18, "approved", "Bölüm maçı - Bilgisayar Müh."),
+        r(zeynep, basket1, d1, 19, "pending", "Kız basketbol takımı antrenmanı"),
+        r(mehmet, tenis1, d1, 20, "pending"),
+        r(ahmet, futbol1, d2, 17, "pending", "Fakülteler arası turnuva hazırlığı"),
+        r(zeynep, tip_voleybol, d2, 21, "approved"),
+        r(mehmet, basket1, d1, 21, "rejected", admin_note="Aynı saatte fakülte etkinliği var."),
+        BlockedSlot(field_id=futbol2.id, date=d1, start_time=time(8), end_time=time(12),
+                    reason="Saha bakımı", created_by=admin.id),
+        BlockedSlot(field_id=plaj.id, date=d3, start_time=time(14), end_time=time(18),
+                    reason="Üniversiteler arası plaj voleybolu turnuvası", created_by=admin.id),
     ])
     log.info("Seed: demo öğrenciler ve örnek randevular eklendi (DEMO_MODE=true).")
 
@@ -105,7 +121,8 @@ def seed() -> None:
     with SessionLocal() as db:
         fields = _seed_fields(db)
         admin = _seed_admin(db)
-        if settings.demo_mode and len(fields) >= 5:
+        names = {f.name for f in fields}
+        if settings.demo_mode and all(n in names for n, *_ in FIELDS):
             _seed_demo(db, fields, admin)
         db.commit()
 

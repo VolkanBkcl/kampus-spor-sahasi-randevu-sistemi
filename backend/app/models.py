@@ -20,7 +20,7 @@ from .config import settings
 from .database import Base
 
 ROLES = ("student", "admin")
-FIELD_TYPES = ("halisaha", "futbol", "basketbol", "voleybol")
+FIELD_TYPES = ("futbol", "basketbol", "voleybol", "tenis", "plaj_voleybolu", "halisaha")
 RES_STATUSES = ("pending", "approved", "rejected", "cancelled")
 ACTIVE_STATUSES = ("pending", "approved")
 

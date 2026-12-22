@@ -63,3 +63,10 @@ def students(client):
 @pytest.fixture(scope="session")
 def fields(client):
     return client.get("/api/fields").json()
+
+
+@pytest.fixture(scope="session")
+def fid(fields):
+    """Saha adından id: fid("Tenis Kortu 1")"""
+    by_name = {f["name"]: f["id"] for f in fields}
+    return lambda name: by_name[name]

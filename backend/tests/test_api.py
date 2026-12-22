@@ -98,38 +98,53 @@ def test_login_rate_limit(client):
     assert r.status_code == 429
 
 
-def test_requires_auth_and_roles(client, admin, students, fields):
+B1, B2 = "Açık Basketbol Sahası 1", "Açık Basketbol Sahası 2"
+TENIS2, FUTBOL2 = "Tenis Kortu 2", "Toprak Futbol Sahası 2"
+PLAJ = "Plaj Voleybolu Sahası"
+
+
+def test_field_catalog(fields):
+    assert len(fields) == 19
+    by_type = {}
+    for f in fields:
+        by_type[f["type"]] = by_type.get(f["type"], 0) + 1
+    assert by_type == {"basketbol": 8, "tenis": 4, "futbol": 4, "voleybol": 2, "plaj_voleybolu": 1}
+
+
+def test_requires_auth_and_roles(client, admin, students, fid):
     assert client.get("/api/reservations/my").status_code == 401
     assert client.get("/api/admin/stats", headers=students["ahmet.yilmaz"]).status_code == 403
-    r = book(client, admin, fields[0]["id"], next_monday(), 10)
+    r = book(client, admin, fid(B1), next_monday(), 10)
     assert r.status_code == 403
 
 
 # ---------------- Slotlar ----------------
-def test_slots_reflect_reservations_and_blocks(client, students, fields):
+def test_slots_reflect_reservations_and_blocks(client, students, fid):
     d1 = today() + timedelta(days=1)
-    slots = client.get(f"/api/fields/{fields[0]['id']}/slots?date={d1}",
+    slots = client.get(f"/api/fields/{fid(B1)}/slots?date={d1}",
                        headers=students["zeynep.kaya"]).json()["slots"]
     by = {s["start_time"][:5]: s for s in slots}
-    assert len(slots) == 15  # 08:00-23:00
+    assert len(slots) == 14  # 08:00-22:00
     assert by["18:00"]["status"] == "approved"
     assert by["19:00"]["status"] == "pending" and by["19:00"]["is_mine"]
     assert by["21:00"]["status"] == "available"  # reddedilen randevu slotu boşaltır
 
-    cim = client.get(f"/api/fields/{fields[2]['id']}/slots?date={d1}").json()["slots"]
-    assert cim[0]["status"] == "blocked" and cim[0]["reason"] == "Çim bakımı"
+    futbol = client.get(f"/api/fields/{fid(FUTBOL2)}/slots?date={d1}").json()["slots"]
+    assert [s["status"] for s in futbol[:4]] == ["blocked"] * 4  # 08:00-12:00
+    assert futbol[0]["reason"] == "Saha bakımı" and futbol[4]["status"] == "available"
 
-    past = client.get(f"/api/fields/{fields[0]['id']}/slots?date={today() - timedelta(days=1)}").json()
+    past = client.get(f"/api/fields/{fid(B1)}/slots?date={today() - timedelta(days=1)}").json()
     assert all(s["status"] == "past" for s in past["slots"])
 
 
 # ---------------- Randevu kuralları ----------------
-def test_booking_validation_rules(client, students, fields):
-    h, f = students["mehmet.demir"], fields[0]["id"]
+def test_booking_validation_rules(client, students, fid):
+    h, f = students["mehmet.demir"], fid(B1)
     d1 = today() + timedelta(days=1)
     assert book(client, h, f, today() - timedelta(days=1), 10).status_code == 400  # geçmiş
-    assert book(client, h, fields[2]["id"], d1, 10).status_code == 400            # kapalı
+    assert book(client, h, fid(FUTBOL2), d1, 10).status_code == 400               # kapalı
     assert book(client, h, f, d1, 6).status_code == 400                           # saat dışı
+    assert book(client, h, f, d1, 22).status_code == 400                          # kapanış saati
     assert book(client, h, f, d1, 18).status_code == 409                          # dolu
     assert book(client, h, f, today() + timedelta(days=30), 12).status_code == 400  # çok ileri
     r = client.post("/api/reservations", headers=h, json={
@@ -137,9 +152,9 @@ def test_booking_validation_rules(client, students, fields):
     assert r.status_code == 422                                                   # tam saat değil
 
 
-def test_weekly_limit_and_cancel(client, fields):
+def test_weekly_limit_and_cancel(client, fid):
     h = new_student(client, 1)
-    f, wk = fields[0]["id"], next_monday()
+    f, wk = fid(B1), next_monday()
     r1 = book(client, h, f, wk, 10)
     r2 = book(client, h, f, wk + timedelta(days=2), 11)
     assert r1.status_code == 201 and r2.status_code == 201
@@ -159,15 +174,17 @@ def test_weekly_limit_and_cancel(client, fields):
     assert len(mine) == 4
 
 
-def test_cannot_cancel_within_six_hours(client, fields):
+def test_cannot_cancel_within_six_hours(client, fid):
     h = new_student(client, 3)
     me = client.get("/api/auth/me", headers=h).json()
     soon = (now_local() + timedelta(hours=3)).replace(minute=0, second=0, microsecond=0)
+    if soon.hour == 23:  # 23:00-00:00 aralığı end_time > start_time kısıtını ihlal eder
+        soon -= timedelta(hours=1)
     with engine.begin() as conn:
         rid = conn.execute(text(
             "INSERT INTO reservations(user_id, field_id, date, start_time, end_time, status) "
             "VALUES (:u, :f, :d, :s, :e, 'approved') RETURNING id"),
-            {"u": me["id"], "f": fields[4]["id"], "d": soon.date(), "s": soon.time(),
+            {"u": me["id"], "f": fid(PLAJ), "d": soon.date(), "s": soon.time(),
              "e": (soon + timedelta(hours=1)).time()},
         ).scalar_one()
     r = client.patch(f"/api/reservations/{rid}/cancel", headers=h)
@@ -186,10 +203,10 @@ def test_partial_unique_index_blocks_duplicates_at_db_level(client):
             assert "uq_reservations_active_slot" in str(e.orig)
 
 
-def test_concurrent_booking_only_one_wins(client, fields):
+def test_concurrent_booking_only_one_wins(client, fid):
     """Aynı slota aynı anda gelen isteklerden yalnızca biri kabul edilmeli."""
     racers = [new_student(client, 10 + i) for i in range(4)]
-    f = fields[1]["id"]
+    f = fid(B2)
     for round_ in range(8):
         d = today() + timedelta(days=4 + round_ % 3)
         hour = 8 + round_
@@ -213,9 +230,9 @@ def test_concurrent_booking_only_one_wins(client, fields):
 
 
 # ---------------- Admin ----------------
-def test_admin_approve_reject(client, admin, fields):
+def test_admin_approve_reject(client, admin, fid):
     h = new_student(client, 4)
-    rid = book(client, h, fields[3]["id"], next_monday(), 15).json()["id"]
+    rid = book(client, h, fid(TENIS2), next_monday(), 15).json()["id"]
     pending = client.get("/api/admin/reservations?status=pending", headers=admin).json()
     assert any(r["id"] == rid and r["user_email"] for r in pending)
 
@@ -227,9 +244,9 @@ def test_admin_approve_reject(client, admin, fields):
     assert r.json()["status"] == "rejected" and r.json()["admin_note"] == "Resmi etkinlik"
 
 
-def test_block_auto_rejects_and_unblock(client, admin, fields):
+def test_block_auto_rejects_and_unblock(client, admin, fid):
     h, other = new_student(client, 5), new_student(client, 6)
-    f, d = fields[0]["id"], next_monday() + timedelta(days=4)
+    f, d = fid(B1), next_monday() + timedelta(days=4)
     assert book(client, h, f, d, 15).status_code == 201
     r = client.post("/api/admin/blocked-slots", headers=admin, json={
         "field_id": f, "date": str(d), "start_time": "14:00", "end_time": "17:00", "reason": "Turnuva"})
@@ -240,9 +257,9 @@ def test_block_auto_rejects_and_unblock(client, admin, fields):
     assert book(client, other, f, d, 16).status_code == 201
 
 
-def test_stats(client, admin):
+def test_stats(client, admin, fields):
     s = client.get("/api/admin/stats", headers=admin).json()
-    assert len(s["fields"]) == 5 and len(s["daily"]) == 7
+    assert len(s["fields"]) == len(fields) and len(s["daily"]) == 7
     assert s["total_active_reservations"] >= s["pending_count"]
     assert 0 <= s["week_occupancy_rate"] <= 100
 

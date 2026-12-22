@@ -2,7 +2,7 @@
 
 [![Testler](https://github.com/VolkanBkcl/kampus-spor-sahasi-randevu-sistemi/actions/workflows/tests.yml/badge.svg)](https://github.com/VolkanBkcl/kampus-spor-sahasi-randevu-sistemi/actions/workflows/tests.yml)
 
-Öğrencilerin kampüsteki halı saha, çim saha ve kapalı salonlar için çevrim içi randevu almasını; SKS Daire Başkanlığı'nın da talepleri tek ekrandan onaylamasını, sahaları bakım veya turnuva için kapatmasını ve doluluğu izlemesini sağlayan web uygulaması.
+Öğrencilerin kampüsteki basketbol, futbol, voleybol, tenis ve plaj voleybolu sahaları için çevrim içi randevu almasını; SKS Daire Başkanlığı'nın da talepleri tek ekrandan onaylamasını, sahaları bakım veya turnuva için kapatmasını ve doluluğu izlemesini sağlayan web uygulaması.
 
 **Teknolojiler:** Python 3.12 · FastAPI · SQLAlchemy 2.0 · Pydantic v2 · PostgreSQL 16 · JWT + bcrypt · HTML + Tailwind CSS + Vanilla JS · Docker Compose
 
@@ -104,7 +104,7 @@ docker compose down -v && docker compose up --build
 - [ ] Uygulamanın önüne HTTPS sağlayan bir ters vekil sunucu (nginx vb.) konuldu
 - [ ] Veritabanı yedeği planlandı (ör. günlük `pg_dump`, bkz. aşağıda)
 - [ ] KVKK aydınlatma metni üniversitenin KVKK birimince onaylandı
-- [ ] Saha listesi ve çalışma saatleri SKS ile birlikte gözden geçirildi
+- [ ] Saha listesi, çalışma saatleri ve kapasiteler SKS ile teyit edildi (aydınlatması olmayan sahalarda kapanış saati)
 
 ### Yedekleme
 
@@ -112,9 +112,20 @@ docker compose down -v && docker compose up --build
 docker compose exec db pg_dump -U saha saha_randevu > yedek_$(date +%F).sql
 ```
 
-### Sahaları düzenleme
+### Sahalar
 
-Sahalar ilk kurulumda [`backend/app/seed.py`](backend/app/seed.py) içindeki `FIELDS` listesinden oluşturulur. Kurulumdan önce bu listeyi gerçek sahalara ve çalışma saatlerine göre güncelleyin.
+Sahalar, SKS Daire Başkanlığı web sitesindeki tesis listesine göre tanımlıdır (toplam 19 saha):
+
+| Tesis | Sahalar |
+|---|---|
+| Açık basketbol sahaları | 6 saha |
+| Tenis kortları | 2 kort |
+| Toprak futbol sahaları | 3 saha |
+| Tıp Fakültesi önü spor kompleksi | Voleybol, basketbol, futbol, tenis kortu |
+| Plaj voleybolu | 1 saha |
+| Kapalı Spor Salonu önü spor kompleksi | Voleybol, basketbol, tenis kortu |
+
+Sahalar ilk kurulumda [`backend/app/seed.py`](backend/app/seed.py) içindeki `FIELDS` listesinden oluşturulur. Çalışma saatleri (şu an tümü 08:00–22:00) ve kapasiteler tahminidir; kurulumdan önce SKS ile teyit edilip bu listede güncellenmelidir. Liste yalnızca veritabanı boşken uygulanır; değişiklikten sonra demo ortamında `docker compose down -v` ile sıfırlayın.
 
 ---
 

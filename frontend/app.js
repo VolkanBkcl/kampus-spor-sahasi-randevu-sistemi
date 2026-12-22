@@ -35,7 +35,7 @@ function fmtDate(iso, opts = { weekday: 'long', day: 'numeric', month: 'long', y
   return new Date(iso + 'T12:00:00Z').toLocaleDateString('tr-TR', { ...opts, timeZone: 'UTC' });
 }
 
-const FIELD_TYPE = { halisaha: 'Halı Saha', futbol: 'Futbol', basketbol: 'Basketbol', voleybol: 'Voleybol' };
+const FIELD_TYPE = { basketbol: 'Basketbol', futbol: 'Futbol', tenis: 'Tenis', voleybol: 'Voleybol', plaj_voleybolu: 'Plaj Voleybolu', halisaha: 'Halı Saha' };
 const STATUS = {
   pending: { label: 'Onay Bekliyor', cls: 'bg-amber-100 text-amber-800' },
   approved: { label: 'Onaylandı', cls: 'bg-emerald-100 text-emerald-800' },
@@ -248,8 +248,13 @@ const SLOT_STYLE = {
 
 async function loadFields() {
   state.fields = await api('/fields');
-  const opts = state.fields
-    .map((f) => `<option value="${f.id}">${esc(f.name)} · ${FIELD_TYPE[f.type] || f.type}</option>`)
+  // Sahalar spor türüne göre gruplanır (ör. Basketbol: 8 saha)
+  const opts = Object.keys(FIELD_TYPE)
+    .map((type) => {
+      const list = state.fields.filter((f) => f.type === type);
+      if (!list.length) return '';
+      return `<optgroup label="${FIELD_TYPE[type]}">${list.map((f) => `<option value="${f.id}">${esc(f.name)}</option>`).join('')}</optgroup>`;
+    })
     .join('');
   const prev = $('#fieldSelect').value;
   $('#fieldSelect').innerHTML = opts;
