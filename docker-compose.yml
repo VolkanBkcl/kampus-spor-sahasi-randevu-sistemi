@@ -1,0 +1,41 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: firat_saha_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: saha_randevu
+      POSTGRES_USER: saha
+      POSTGRES_PASSWORD: saha_pass
+      TZ: Europe/Istanbul
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U saha -d saha_randevu"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: firat_saha_backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://saha:saha_pass@db:5432/saha_randevu
+      JWT_SECRET: degistirin-bu-gizli-anahtar-uretimde-kullanilmamali
+      JWT_EXPIRE_MINUTES: "720"
+      APP_TIMEZONE: Europe/Istanbul
+      SEED_ON_STARTUP: "true"
+      FRONTEND_DIR: /app/frontend
+    ports:
+      - "8000:8000"
+
+volumes:
+  pgdata:
