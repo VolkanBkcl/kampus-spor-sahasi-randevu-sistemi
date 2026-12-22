@@ -9,6 +9,7 @@ const state = {
   user: null,
   fields: [],
   pendingEmail: null,
+  config: { demo_mode: false, max_active_per_week: 2, cancel_min_hours: 6, max_days_ahead: 14 },
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -91,7 +92,8 @@ function toast(message, type = 'success') {
 }
 
 /* ---------------- Modal ---------------- */
-function openModal({ title, body, okText = 'Onayla', okClass = '', onOk }) {
+function openModal({ title, body, okText = 'Onayla', okClass = '', onOk, showCancel = true }) {
+  $('#modalCancel').hidden = !showCancel;
   $('#modalTitle').textContent = title;
   $('#modalBody').innerHTML = body;
   const ok = $('#modalOk');
@@ -199,10 +201,14 @@ $('#registerForm').onsubmit = (e) => {
   e.preventDefault();
   const form = e.target;
   withBusy(form, async () => {
-    const data = await api('/auth/register', { method: 'POST', body: formData(form) });
+    const body = formData(form);
+    body.kvkk_accepted = form.kvkk_accepted.checked;
+    const data = await api('/auth/register', { method: 'POST', body });
     state.pendingEmail = data.email;
     $('#verifyEmail').textContent = data.email;
-    $('#demoCode').innerHTML = `<b>Demo modu:</b> Gerçek e-posta gönderilmez. Doğrulama kodunuz: <b class="text-base tracking-widest">${esc(data.verification_code)}</b>`;
+    $('#demoCode').innerHTML = data.verification_code
+      ? `<b>Demo modu:</b> Gerçek e-posta gönderilmez. Doğrulama kodunuz: <b class="text-base tracking-widest">${esc(data.verification_code)}</b>`
+      : 'Kod birkaç dakika içinde ulaşmazsa gereksiz (spam) klasörünü kontrol edin veya aynı bilgilerle tekrar kayıt olarak yeni kod isteyin.';
     form.reset();
     setAuthTab('verify');
     toast(data.message, 'info');
@@ -277,7 +283,15 @@ async function loadSlots() {
     const f = data.field;
     $('#fieldInfo').innerHTML = `<b class="text-stone-700">${esc(f.name)}</b> · ${fmtDate(date)} · Çalışma saatleri ${hhmm(f.open_hour)}–${hhmm(f.close_hour)} · Kapasite ${f.capacity} kişi`;
     $('#slotGrid').innerHTML = data.slots.map((s) => slotCard(s)).join('');
-    $$('#slotGrid [data-start]').forEach((el) => (el.onclick = () => askReservation(f, date, el.dataset.start)));
+    $$('#slotGrid [data-start]').forEach((el) => {
+      el.onclick = () => askReservation(f, date, el.dataset.start);
+      el.onkeydown = (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          askReservation(f, date, el.dataset.start);
+        }
+      };
+    });
   } catch (e) {
     $('#slotGrid').innerHTML = '';
     toast(e.message, 'error');
@@ -336,6 +350,7 @@ $('#nextDay').onclick = () => shiftDay(1);
 function shiftDay(n) {
   const next = addDays($('#dateInput').value || todayISO(), n);
   if (next < todayISO()) return toast('Geçmiş günler için randevu alınamaz.', 'warning');
+  if (next > $('#dateInput').max) return toast(`En fazla ${state.config.max_days_ahead} gün sonrası için randevu alınabilir.`, 'warning');
   $('#dateInput').value = next;
   loadSlots();
 }
@@ -559,8 +574,47 @@ $('#blockForm').onsubmit = (e) => {
 };
 
 /* ---------------- Başlatma ---------------- */
+/* ---------------- KVKK ---------------- */
+function showKvkk() {
+  openModal({
+    title: 'KVKK Aydınlatma Metni',
+    body: `
+      <div class="max-h-[55vh] overflow-y-auto space-y-2 text-xs leading-relaxed">
+        <p>6698 sayılı Kişisel Verilerin Korunması Kanunu kapsamında veri sorumlusu <b>Fırat Üniversitesi</b>'dir.</p>
+        <p><b>İşlenen veriler:</b> Ad soyad, öğrenci numarası, kurumsal e-posta adresi, randevu kayıtları (saha, tarih, saat, not) ve işlem zamanları. Şifreniz geri döndürülemez biçimde (bcrypt) saklanır.</p>
+        <p><b>Amaç:</b> Kampüs spor sahalarının randevu taleplerinin alınması, SKS Daire Başkanlığı tarafından değerlendirilmesi, çakışmaların önlenmesi ve tesis kullanım istatistiklerinin oluşturulması.</p>
+        <p><b>Hukuki sebep:</b> KVKK m.5/2-f (veri sorumlusunun meşru menfaati: tesislerin adil ve düzenli kullanımı). Açık rıza alınmaz.</p>
+        <p><b>Saklama süresi:</b> Randevu kayıtları, üniversitenin kişisel veri saklama ve imha politikasında belirlenen süre boyunca saklanır ve süre sonunda silinir.</p>
+        <p><b>Aktarım:</b> Verileriniz üçüncü kişilere aktarılmaz; yalnızca yetkili SKS personeli erişebilir.</p>
+        <p><b>Haklarınız:</b> KVKK m.11 kapsamındaki taleplerinizi üniversitenin resmi kanalları üzerinden iletebilirsiniz.</p>
+        <p class="text-stone-400">Bu metin taslaktır; yürürlüğe girmeden önce üniversitenin KVKK birimince onaylanmalıdır.</p>
+      </div>`,
+    okText: 'Anladım',
+    showCancel: false,
+    onOk: () => {},
+  });
+}
+$('#kvkkLink').onclick = showKvkk;
+$('#kvkkFooter').onclick = showKvkk;
+
+async function loadConfig() {
+  try {
+    state.config = await api('/config');
+  } catch {
+    /* varsayılanlarla devam */
+  }
+  const c = state.config;
+  $('#demoAccounts').hidden = !c.demo_mode;
+  $('#rulesText').textContent = `Haftada en fazla ${c.max_active_per_week} aktif randevu · İptal için maça en az ${c.cancel_min_hours} saat kalmalı`;
+  $('#dateInput').max = addDays(todayISO(), c.max_days_ahead);
+}
+
 async function init() {
   const today = todayISO();
+  if (!state.configLoaded) {
+    state.configLoaded = true;
+    await loadConfig();
+  }
   $('#dateInput').min = today;
   $('#dateInput').value ||= today;
   $('#blockForm').date.min = today;

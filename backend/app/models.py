@@ -16,6 +16,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from .config import settings
 from .database import Base
 
 ROLES = ("student", "admin")
@@ -32,7 +33,9 @@ class User(Base):
     __tablename__ = "users"
     __table_args__ = (
         CheckConstraint(_in("role", ROLES), name="ck_users_role"),
-        CheckConstraint("email LIKE '%@firat.edu.tr'", name="ck_users_email_domain"),
+        CheckConstraint(
+            f"email LIKE '%@{settings.allowed_email_domain}'", name="ck_users_email_domain"
+        ),
         CheckConstraint(
             "role = 'admin' OR student_number IS NOT NULL", name="ck_users_student_number"
         ),
@@ -47,6 +50,9 @@ class User(Base):
     is_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     # MVP: SMTP yerine simüle edilen e-posta doğrulama kodu
     verification_code: Mapped[str | None] = mapped_column(String(6), nullable=True)
+    verification_attempts: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("0")
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

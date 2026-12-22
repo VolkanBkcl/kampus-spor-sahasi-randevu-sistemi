@@ -15,6 +15,14 @@ class RegisterIn(BaseModel):
     student_number: str
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
+    kvkk_accepted: bool = False
+
+    @field_validator("kvkk_accepted")
+    @classmethod
+    def _kvkk(cls, v: bool) -> bool:
+        if not v:
+            raise ValueError("Kayıt için KVKK aydınlatma metnini okuduğunuzu onaylamanız gerekir.")
+        return v
 
     @field_validator("full_name")
     @classmethod
@@ -46,8 +54,8 @@ class RegisterIn(BaseModel):
 class RegisterOut(BaseModel):
     message: str
     email: str
-    # MVP: gerçek SMTP olmadığından kod yanıtta döner (üretimde kaldırılmalı)
-    verification_code: str
+    # Yalnızca DEMO_MODE=true iken döner; gerçek kurulumda kod e-posta ile gider
+    verification_code: str | None = None
 
 
 class VerifyIn(BaseModel):

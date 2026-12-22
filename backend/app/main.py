@@ -19,7 +19,7 @@ FIELD_LABELS = {
     "full_name": "Ad soyad", "student_number": "Öğrenci numarası", "email": "E-posta",
     "password": "Şifre", "date": "Tarih", "start_time": "Başlangıç saati",
     "end_time": "Bitiş saati", "reason": "Gerekçe", "field_id": "Saha", "code": "Doğrulama kodu",
-    "note": "Not",
+    "note": "Not", "kvkk_accepted": "KVKK onayı",
 }
 
 
@@ -46,6 +46,16 @@ def _turkish_error(err: dict) -> str:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    problems = settings.production_problems()
+    if problems:
+        for p in problems:
+            log.error("YAPILANDIRMA HATASI: %s", p)
+        raise RuntimeError("Uygulama güvenli olmayan ayarlarla başlatılamaz. .env dosyasını kontrol edin.")
+    if settings.demo_mode:
+        log.warning(
+            "DEMO_MODE=true: demo hesaplar eklenir ve doğrulama kodu API yanıtında döner. "
+            "Gerçek kullanımda DEMO_MODE=false yapın."
+        )
     wait_for_db()
     create_schema()
     if settings.seed_on_startup:
@@ -58,9 +68,22 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
-app.add_middleware(
-    CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"],
-)
+if settings.cors_origins.strip():
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    return response
 
 
 @app.exception_handler(RequestValidationError)
@@ -79,6 +102,18 @@ for r in (auth.router, fields.router, reservations.router, admin.router):
 @app.get("/api/health", tags=["Sistem"])
 def health():
     return {"status": "ok"}
+
+
+@app.get("/api/config", tags=["Sistem"])
+def public_config():
+    """Arayüzün ihtiyaç duyduğu, gizli olmayan ayarlar."""
+    return {
+        "demo_mode": settings.demo_mode,
+        "email_domain": settings.allowed_email_domain,
+        "max_active_per_week": settings.max_active_per_week,
+        "cancel_min_hours": settings.cancel_min_hours,
+        "max_days_ahead": settings.max_days_ahead,
+    }
 
 
 # ---------- Frontend ----------

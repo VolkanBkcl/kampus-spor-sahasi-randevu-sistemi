@@ -1,0 +1,12 @@
+{
+  "name": "firat-saha-randevu-frontend",
+  "private": true,
+  "description": "Arayüz stil derlemesi (Tailwind CSS). Çalışma zamanında Node gerekmez.",
+  "scripts": {
+    "build:css": "tailwindcss -c tailwind.config.js -i src/input.css -o styles.css --minify",
+    "watch:css": "tailwindcss -c tailwind.config.js -i src/input.css -o styles.css --watch"
+  },
+  "devDependencies": {
+    "tailwindcss": "3.4.17"
+  }
+}

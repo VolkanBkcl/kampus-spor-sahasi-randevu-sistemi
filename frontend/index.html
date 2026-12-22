@@ -3,28 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23761d36'/%3E%3Ctext x='16' y='21' font-size='13' font-family='Arial' font-weight='700' fill='white' text-anchor='middle'%3EF%C3%9C%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/static/styles.css" />
   <title>Fırat Üniversitesi · Spor Sahası Randevu</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            bordo: { 50: '#fbf3f5', 100: '#f5e1e6', 200: '#e9bcc7', 500: '#a33a55', 600: '#8c2742', 700: '#761d36', 800: '#5f172b', 900: '#4a1222' },
-          },
-          fontFamily: { sans: ['Inter', 'system-ui', 'Segoe UI', 'Roboto', 'sans-serif'] },
-        },
-      },
-    };
-  </script>
-  <style>
-    [hidden] { display: none !important; }
-    .tab-active { background: #fff !important; color: #761d36 !important; box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
-    .slot { transition: transform .12s ease, box-shadow .12s ease; }
-    .slot-available:hover { transform: translateY(-2px); box-shadow: 0 6px 16px -6px rgb(22 101 52 / .45); }
-    .toast-enter { animation: toastIn .2s ease-out; }
-    @keyframes toastIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
-  </style>
 </head>
 <body class="min-h-screen bg-stone-50 text-stone-800 font-sans antialiased">
 
@@ -69,14 +50,14 @@
         <form id="loginForm" class="p-6 space-y-4">
           <div>
             <label class="block text-sm font-medium mb-1">Kurumsal e-posta</label>
-            <input name="email" type="email" required placeholder="ad.soyad@firat.edu.tr" class="input" />
+            <input name="email" type="email" required autocomplete="username" placeholder="ad.soyad@firat.edu.tr" class="input" />
           </div>
           <div>
             <label class="block text-sm font-medium mb-1">Şifre</label>
-            <input name="password" type="password" required class="input" />
+            <input name="password" type="password" required autocomplete="current-password" class="input" />
           </div>
-          <button class="btn-primary w-full">Giriş Yap</button>
-          <div class="text-xs text-stone-500 bg-stone-50 border border-stone-200 rounded-lg p-3 leading-relaxed">
+          <button type="submit" class="btn-primary w-full">Giriş Yap</button>
+          <div id="demoAccounts" hidden class="text-xs text-stone-500 bg-stone-50 border border-stone-200 rounded-lg p-3 leading-relaxed">
             <b>Demo hesapları</b><br />
             Öğrenci: <code>ahmet.yilmaz@firat.edu.tr</code> / <code>Ogrenci123!</code><br />
             SKS Yetkilisi: <code>sks@firat.edu.tr</code> / <code>Admin123!</code>
@@ -99,10 +80,14 @@
           </div>
           <div>
             <label class="block text-sm font-medium mb-1">Şifre</label>
-            <input name="password" type="password" required minlength="8" class="input" />
+            <input name="password" type="password" required minlength="8" autocomplete="new-password" class="input" />
             <p class="text-xs text-stone-500 mt-1">En az 8 karakter.</p>
           </div>
-          <button class="btn-primary w-full">Kayıt Ol</button>
+          <label class="flex items-start gap-2 text-xs text-stone-600">
+            <input name="kvkk_accepted" type="checkbox" required class="mt-0.5 accent-bordo-700" />
+            <span><button type="button" id="kvkkLink" class="text-bordo-700 underline">KVKK Aydınlatma Metni</button>'ni okudum ve anladım.</span>
+          </label>
+          <button type="submit" class="btn-primary w-full">Kayıt Ol</button>
         </form>
 
         <form id="verifyForm" class="p-6 space-y-4" hidden>
@@ -114,7 +99,7 @@
             <label class="block text-sm font-medium mb-1">Doğrulama kodu</label>
             <input name="code" required maxlength="6" inputmode="numeric" class="input tracking-[0.5em] text-center text-lg font-semibold" />
           </div>
-          <button class="btn-primary w-full">Hesabı Doğrula</button>
+          <button type="submit" class="btn-primary w-full">Hesabı Doğrula</button>
         </form>
       </div>
     </section>
@@ -152,7 +137,7 @@
     <section id="view-my" class="view" hidden>
       <div class="flex items-center justify-between mb-4">
         <h2 class="text-lg font-semibold">Randevularım</h2>
-        <p class="text-xs text-stone-500">Haftada en fazla 2 aktif randevu · İptal için maça en az 6 saat kalmalı</p>
+        <p id="rulesText" class="text-xs text-stone-500">Haftada en fazla 2 aktif randevu · İptal için maça en az 6 saat kalmalı</p>
       </div>
       <h3 class="text-sm font-semibold text-stone-500 uppercase tracking-wide mb-2">Aktif</h3>
       <div id="myActive" class="space-y-3 mb-8"></div>
@@ -236,7 +221,7 @@
             <label class="block text-sm font-medium mb-1">Gerekçe</label>
             <input name="reason" class="input" required minlength="3" placeholder="ör. Çim bakımı" />
           </div>
-          <button class="btn-primary w-full">Kapat</button>
+          <button type="submit" class="btn-primary w-full">Kapat</button>
         </form>
         <div class="lg:col-span-3">
           <h2 class="text-lg font-semibold mb-3">Kapalı Saatler</h2>
@@ -245,6 +230,11 @@
       </div>
     </section>
   </main>
+
+  <footer class="max-w-6xl mx-auto px-4 py-8 text-xs text-stone-400 flex flex-wrap gap-x-4 gap-y-1 justify-between">
+    <span>Fırat Üniversitesi Sağlık, Kültür ve Spor Daire Başkanlığı · Kampüs Spor Sahası Randevu Sistemi</span>
+    <button type="button" id="kvkkFooter" class="underline hover:text-stone-600">KVKK Aydınlatma Metni</button>
+  </footer>
 
   <!-- ============ MODAL ============ -->
   <div id="modal" class="fixed inset-0 z-40 bg-black/40 backdrop-blur-[1px] grid place-items-center p-4" hidden>
@@ -260,18 +250,6 @@
     </div>
   </div>
 
-  <style type="text/tailwindcss">
-    .input { @apply w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-bordo-500/40 focus:border-bordo-500; }
-    .btn-primary { @apply inline-flex items-center justify-center rounded-lg bg-bordo-700 px-4 py-2 text-sm font-medium text-white hover:bg-bordo-800 disabled:opacity-50 disabled:cursor-not-allowed; }
-    .btn-ghost { @apply inline-flex items-center justify-center rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100; }
-    .btn-sm { @apply px-2.5 py-1 text-xs rounded-md font-medium; }
-    .auth-tab { @apply text-stone-500 hover:text-bordo-700; }
-    .auth-tab.active { @apply text-bordo-700 border-b-2 border-bordo-700 bg-bordo-50/50; }
-    .stat-card { @apply bg-white rounded-xl border border-stone-200 p-4; }
-    .stat-label { @apply text-xs text-stone-500; }
-    .stat-value { @apply text-2xl font-bold mt-1; }
-    .badge { @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium; }
-  </style>
 
   <script src="/static/app.js"></script>
 </body>
